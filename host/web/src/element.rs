@@ -974,6 +974,7 @@ pub fn props_of(node: &NodeFacts<'_>) -> SortedMap<String, String> {
             }
             // Read by rt.js's image fade.
             PropId::FadeDuration => "data-exact-fade",
+            PropId::Loading => "loading",
             // Read by wakelock-glue.js (LLP 1125 D11).
             PropId::Wakelock => "data-exact-wakelock",
             // Read by orientationlock-glue.js (LLP 1133.029 D7).

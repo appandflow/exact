@@ -1320,8 +1320,8 @@ list's cell in a poll. Elsewhere it does nothing. A grouped row's edge or backgr
 image its author wrote otherwise stays the author's on every host, iOS's carried row
 included.
 
-An `image` takes no `loading` attribute: Exact decides when its picture is fetched
-(LLP 1048.007 D5). On the web a lone image loads with the page, and the page's first
+An `image` may take HTML's `loading`, `lazy` or `eager`, which wins on the web.
+Unset, Exact decides when its picture is fetched (LLP 1048.007 D5). On the web a lone image loads with the page, and the page's first
 one is preloaded. An image a `for` repeats is written `loading="lazy"`, the first
 screen's rows included: the browser fetches those at the page's first layout, not
 while it parses the document, and the rest as they come near. Native hosts fetch the
