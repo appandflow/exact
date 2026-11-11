@@ -1456,16 +1456,6 @@ package final class Presenter {
         let color = first?.color("background_color", .platformBackground(in: root)) ?? .platformBackground(in: root)
         if viewport.backgroundColor != color { viewport.backgroundColor = color; onCanvasColor?(color) }
     }
-    /// Whether `op` leaves a filtered box's unfiltered picture as it is: a
-    /// presented transform or opacity (the picture follows the box and is
-    /// drawn at opacity 1), or a style whose only change is `filter`.
-    static func leavesPicture(_ op: BatchOp, _ v: NodeView) -> Bool {
-        switch op.op {
-        case .present: return ["translate", "scale", "rotate", "opacity"].contains(op.property)
-        case .style: return v.onlyFilterDiffers(v.presented(op.style))
-        default: return false
-        }
-    }
     /// An op touched a node (LLP 1014 D4 a): every canvas it is painted
     /// through captures again at the end of the batch — the canvas above it, and itself for its own `children` op.
     /// `picture`: false when the op leaves a filtered box's own unfiltered picture as it is (`leavesPicture`).

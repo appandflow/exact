@@ -1200,16 +1200,11 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
     /// picture (`BoxFilter`), drawn again when what it shows changes.
     private(set) var boxFilter: BoxFilter?
     var hasBoxFilter: Bool { boxFilter != nil }
-    /// Whether `next` differs from the style shown only in `filter`.
-    func onlyFilterDiffers(_ next: NodeStyle) -> Bool {
-        next["filter"] != style["filter"] && Set(next.keys).union(style.keys).allSatisfy { $0 == "filter" || next[$0] == style[$0] }
-    }
     func applyFilter(onlyFilter: Bool = false) {
         // A node with no `filter` and none before makes no `BoxFilter` (three
         // layers) to learn so: every styled node passes through here.
         guard boxFilter != nil || style["filter"] != nil else { return }
-        let had = boxFilter
-        let f = boxFilter ?? BoxFilter()
+        let had = boxFilter, f = boxFilter ?? BoxFilter()
         if f.set(style["filter"]) {
             boxFilter = f
             layer.mask = f.hide

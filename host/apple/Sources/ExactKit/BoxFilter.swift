@@ -408,3 +408,25 @@ final class BoxFilters {
         pictured = views.values.contains { $0.view?.boxFilter?.casts == false }
     }
 }
+
+#if os(iOS)
+extension Presenter {
+    /// Whether `op` leaves a filtered box's unfiltered picture as it is: a
+    /// presented transform or opacity (the picture follows the box and is
+    /// drawn at opacity 1), or a style whose only change is `filter`.
+    static func leavesPicture(_ op: BatchOp, _ v: NodeView) -> Bool {
+        switch op.op {
+        case .present: return ["translate", "scale", "rotate", "opacity"].contains(op.property)
+        case .style: return v.onlyFilterDiffers(v.presented(op.style))
+        default: return false
+        }
+    }
+}
+
+extension NodeView {
+    /// Whether `next` differs from the style shown only in `filter`.
+    func onlyFilterDiffers(_ next: NodeStyle) -> Bool {
+        next["filter"] != style["filter"] && Set(next.keys).union(style.keys).allSatisfy { $0 == "filter" || next[$0] == style[$0] }
+    }
+}
+#endif
