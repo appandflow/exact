@@ -244,19 +244,52 @@ struct Gradient {
     /// Core Graphics quantizes hard stops inside a ramp: an expanded hatch
     /// alternates narrow and wide stripes. Give each continuous run its own
     /// endpoints, where Core Graphics clips at the actual stop positions.
+    /// A run of one colour is its band, filled with the other bands of
+    /// that colour as one unantialiased path, as the shading's hard ends
+    /// fall on pixel centres: Core Graphics shades a gradient over the
+    /// whole clip whatever its extent, so a diagonal hatch over a screen,
+    /// hundreds of runs, held the main thread for over a second.
     private func paintAxialRuns(_ ctx: CGContext, start a: CGPoint, end b: CGPoint, locations: [CGFloat], colors: [CGColor], cuts: [Int], dark: Bool) {
         let edges = [0] + cuts + [locations.count]
         let space = CGColorSpace(name: linear(dark: dark) ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB)
         func point(_ t: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+        let length = hypot(b.x - a.x, b.y - a.y)
+        let reach = ctx.boundingBoxOfClipPath
+        let banded = length > 0 && !reach.isNull && !reach.isInfinite
+        let far = !banded ? 0 : length + [CGPoint(x: reach.minX, y: reach.minY), CGPoint(x: reach.maxX, y: reach.minY),
+                            CGPoint(x: reach.minX, y: reach.maxY), CGPoint(x: reach.maxX, y: reach.maxY)]
+            .map { hypot($0.x - a.x, $0.y - a.y) }.max()!
+        var bands: [(color: CGColor, path: CGMutablePath)] = []
+        func band(from s0: CGFloat, to s1: CGFloat, color: CGColor) {
+            let u = CGPoint(x: (b.x - a.x) / length, y: (b.y - a.y) / length), n = CGPoint(x: -u.y, y: u.x)
+            func at(_ s: CGFloat, _ side: CGFloat) -> CGPoint { CGPoint(x: a.x + u.x * s + n.x * side, y: a.y + u.y * s + n.y * side) }
+            let path: CGMutablePath
+            if let i = bands.firstIndex(where: { $0.color == color }) { path = bands[i].path } else { path = CGMutablePath(); bands.append((color, path)) }
+            path.addLines(between: [at(s0, -far), at(s1, -far), at(s1, far), at(s0, far)])
+            path.closeSubpath()
+        }
         for (first, end) in zip(edges, edges.dropFirst()) {
             let low = locations[first], high = locations[end - 1]
             guard high > low else { continue }
+            if banded, colors[first..<end].allSatisfy({ $0 == colors[first] }) {
+                let color = colors[first]
+                if color.alpha > 0 { band(from: first == 0 ? -far : low * length, to: end == locations.count ? far : high * length, color: color) }
+                continue
+            }
             let positions = locations[first..<end].map { ($0 - low) / (high - low) }
             guard let gradient = CGGradient(colorsSpace: space, colors: Array(colors[first..<end]) as CFArray, locations: positions) else { continue }
             var options: CGGradientDrawingOptions = []
             if first == 0 { options.insert(.drawsBeforeStartLocation) }
             if end == locations.count { options.insert(.drawsAfterEndLocation) }
             ctx.drawLinearGradient(gradient, start: point(low), end: point(high), options: options)
+        }
+        guard !bands.isEmpty else { return }
+        ctx.saveGState(); defer { ctx.restoreGState() }
+        ctx.setShouldAntialias(false)
+        for (color, path) in bands {
+            ctx.setFillColor(color)
+            ctx.addPath(path)
+            ctx.fillPath()
         }
     }
 
