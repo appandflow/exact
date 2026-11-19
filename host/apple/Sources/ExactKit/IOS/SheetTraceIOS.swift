@@ -15,7 +15,10 @@ enum SheetTrace {
         return f
     }()
 
+    private static let writing = NSLock()
     static func note(_ line: String) {
+        writing.lock()
+        defer { writing.unlock() }
         NSLog("exact-sheet %@", line)
         guard let url = AppFiles.url(path) else { return }
         var text = ""
@@ -41,6 +44,9 @@ enum SheetTrace {
 
     /// The presentations' state at each edge of the app's lifecycle, and a turn after it.
     static func watch(_ host: ModalHost) -> [NSObjectProtocol] {
+        #if os(iOS)
+        StallProbe.start()
+        #endif
         let edges: [(Notification.Name, String)] = [
             (UIApplication.willResignActiveNotification, "willResignActive"),
             (UIApplication.didEnterBackgroundNotification, "didEnterBackground"),

@@ -181,11 +181,18 @@ public final class ExactView: UIView {
     /// `prefers-color-scheme` is told again (LLP 1069.000 D1), and the bars'
     /// drawn items are drawn again in it.
     private func reportScheme() {
+        let t0 = CACurrentMediaTime()
         fitAheadOfLayout()
+        let t1 = CACurrentMediaTime()
         session.scheme(dark: traitCollection.userInterfaceStyle == .dark)
+        let t2 = CACurrentMediaTime()
         session.tellPreferences()
         session.natives.scopesChanged()
         session.presenter.navigation.appearanceChanged()
+        let t3 = CACurrentMediaTime()
+        SheetTrace.note(String(format: "reportScheme dark=%@ app=%d scene=%d fit %.1f ms scheme %.1f ms rest %.1f ms", String(traitCollection.userInterfaceStyle == .dark),
+                               UIApplication.shared.applicationState.rawValue, window?.windowScene?.activationState.rawValue ?? -9, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000))
+        DispatchQueue.main.async { SheetTrace.note(String(format: "reportScheme +1 turn %.1f ms after", (CACurrentMediaTime() - t3) * 1000)) }
     }
     /// An app or window tint changed: `AccentColor` is reported again (LLP 1095 D9).
     public override func tintColorDidChange() { super.tintColorDidChange(); fitAheadOfLayout(); session.reportColors() }
