@@ -244,52 +244,47 @@ struct Gradient {
     /// Core Graphics quantizes hard stops inside a ramp: an expanded hatch
     /// alternates narrow and wide stripes. Give each continuous run its own
     /// endpoints, where Core Graphics clips at the actual stop positions.
-    /// A run of one colour is its band, filled with the other bands of
-    /// that colour as one unantialiased path, as the shading's hard ends
-    /// fall on pixel centres: Core Graphics shades a gradient over the
-    /// whole clip whatever its extent, so a diagonal hatch over a screen,
-    /// hundreds of runs, held the main thread for over a second.
+    /// Core Graphics shades each run over the whole clip, whatever the
+    /// run's extent: a diagonal hatch over a screen, hundreds of runs, held
+    /// the main thread for over a second. So the clip is cut into tiles on
+    /// the device's pixel grid and each tile shades only the runs that cross
+    /// it; a run all transparent paints nothing and is left out.
     private func paintAxialRuns(_ ctx: CGContext, start a: CGPoint, end b: CGPoint, locations: [CGFloat], colors: [CGColor], cuts: [Int], dark: Bool) {
         let edges = [0] + cuts + [locations.count]
         let space = CGColorSpace(name: linear(dark: dark) ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB)
         func point(_ t: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
-        let length = hypot(b.x - a.x, b.y - a.y)
-        let reach = ctx.boundingBoxOfClipPath
-        let banded = length > 0 && !reach.isNull && !reach.isInfinite
-        let far = !banded ? 0 : length + [CGPoint(x: reach.minX, y: reach.minY), CGPoint(x: reach.maxX, y: reach.minY),
-                            CGPoint(x: reach.minX, y: reach.maxY), CGPoint(x: reach.maxX, y: reach.maxY)]
-            .map { hypot($0.x - a.x, $0.y - a.y) }.max()!
-        var bands: [(color: CGColor, path: CGMutablePath)] = []
-        func band(from s0: CGFloat, to s1: CGFloat, color: CGColor) {
-            let u = CGPoint(x: (b.x - a.x) / length, y: (b.y - a.y) / length), n = CGPoint(x: -u.y, y: u.x)
-            func at(_ s: CGFloat, _ side: CGFloat) -> CGPoint { CGPoint(x: a.x + u.x * s + n.x * side, y: a.y + u.y * s + n.y * side) }
-            let path: CGMutablePath
-            if let i = bands.firstIndex(where: { $0.color == color }) { path = bands[i].path } else { path = CGMutablePath(); bands.append((color, path)) }
-            path.addLines(between: [at(s0, -far), at(s1, -far), at(s1, far), at(s0, far)])
-            path.closeSubpath()
-        }
+        var runs: [(low: CGFloat, high: CGFloat, gradient: CGGradient, options: CGGradientDrawingOptions)] = []
         for (first, end) in zip(edges, edges.dropFirst()) {
             let low = locations[first], high = locations[end - 1]
-            guard high > low else { continue }
-            if banded, colors[first..<end].allSatisfy({ $0 == colors[first] }) {
-                let color = colors[first]
-                if color.alpha > 0 { band(from: first == 0 ? -far : low * length, to: end == locations.count ? far : high * length, color: color) }
-                continue
-            }
+            guard high > low, colors[first..<end].contains(where: { $0.alpha > 0 }) else { continue }
             let positions = locations[first..<end].map { ($0 - low) / (high - low) }
             guard let gradient = CGGradient(colorsSpace: space, colors: Array(colors[first..<end]) as CFArray, locations: positions) else { continue }
             var options: CGGradientDrawingOptions = []
             if first == 0 { options.insert(.drawsBeforeStartLocation) }
             if end == locations.count { options.insert(.drawsAfterEndLocation) }
-            ctx.drawLinearGradient(gradient, start: point(low), end: point(high), options: options)
+            runs.append((low, high, gradient, options))
         }
-        guard !bands.isEmpty else { return }
-        ctx.saveGState(); defer { ctx.restoreGState() }
-        ctx.setShouldAntialias(false)
-        for (color, path) in bands {
-            ctx.setFillColor(color)
-            ctx.addPath(path)
-            ctx.fillPath()
+        let along = CGPoint(x: b.x - a.x, y: b.y - a.y), squared = along.x * along.x + along.y * along.y
+        let reach = ctx.boundingBoxOfClipPath, device = ctx.userSpaceToDeviceSpaceTransform
+        // A rotated device grid would make tiles overlap, painting a translucent run twice.
+        guard squared > 0, !reach.isNull, !reach.isInfinite, device.b == 0, device.c == 0 else {
+            for run in runs { ctx.drawLinearGradient(run.gradient, start: point(run.low), end: point(run.high), options: run.options) }
+            return
+        }
+        let grid = ctx.convertToDeviceSpace(reach).integral, side: CGFloat = 32
+        for y in stride(from: grid.minY, to: grid.maxY, by: side) {
+            for x in stride(from: grid.minX, to: grid.maxX, by: side) {
+                let tile = ctx.convertToUserSpace(CGRect(x: x, y: y, width: min(side, grid.maxX - x), height: min(side, grid.maxY - y)))
+                let ts = [CGPoint(x: tile.minX, y: tile.minY), CGPoint(x: tile.maxX, y: tile.minY), CGPoint(x: tile.minX, y: tile.maxY), CGPoint(x: tile.maxX, y: tile.maxY)]
+                    .map { (($0.x - a.x) * along.x + ($0.y - a.y) * along.y) / squared }
+                let low = ts.min()!, high = ts.max()!
+                ctx.saveGState()
+                ctx.clip(to: tile)
+                for run in runs where (run.high >= low || run.options.contains(.drawsAfterEndLocation)) && (run.low <= high || run.options.contains(.drawsBeforeStartLocation)) {
+                    ctx.drawLinearGradient(run.gradient, start: point(run.low), end: point(run.high), options: run.options)
+                }
+                ctx.restoreGState()
+            }
         }
     }
 
