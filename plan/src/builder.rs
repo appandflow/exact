@@ -557,6 +557,19 @@ impl PlanBuilder {
         format: &str,
         texts: &[(&str, &str)],
     ) -> LocalesId {
+        self.locale_with_plurals(name, rtl, format, "", texts)
+    }
+
+    /// [`PlanBuilder::locale`] with the table's plural data (`""` for none),
+    /// which its texts' `:number` selectors read.
+    pub fn locale_with_plurals(
+        &mut self,
+        name: &str,
+        rtl: bool,
+        format: &str,
+        plurals: &str,
+        texts: &[(&str, &str)],
+    ) -> LocalesId {
         let start = self.plan.texts.len() as u32;
         for (key, text) in texts {
             let key = self.str(key);
@@ -565,10 +578,12 @@ impl PlanBuilder {
         }
         let name = self.str(name);
         let format = self.str(format);
+        let plurals = self.str(plurals);
         self.plan.locales.push(LocalesRow {
             name,
             rtl,
             format,
+            plurals,
             texts: TextsRange {
                 start,
                 len: texts.len() as u32,

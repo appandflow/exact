@@ -93,6 +93,7 @@ component App
             name,
             rtl: language == "ar",
             format,
+            plurals: format,
             texts: Default::default(),
         });
     }

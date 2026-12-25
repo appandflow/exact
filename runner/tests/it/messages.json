@@ -1,0 +1,32 @@
+{
+  "_about": "MF2 messages, their values and the text each fills, in the locale whose plural data (contract/lower/cldr/plurals.json) it selects with. runner/tests/it/messages.rs holds the runner's fill to it and host/web-js/strings.test.mjs the JS target's.",
+  "rows": [
+    ["en", "Hi {$name}, {count} \\{literal\\} \\\\", {"name": "Ada", "count": "2"}, "Hi Ada, 2 {literal} \\"],
+    ["en", "{missing}", {}, "{missing}"],
+    ["en", "{{.dot}}", {}, ".dot"],
+    ["en", ".input {$n :number}\n.match $n\n0 {{No cards}}\none {{One card}}\n* {{{$n} cards}}\n", {"n": "0"}, "No cards"],
+    ["en", ".input {$n :number}\n.match $n\n0 {{No cards}}\none {{One card}}\n* {{{$n} cards}}\n", {"n": "1"}, "One card"],
+    ["en", ".input {$n :number}\n.match $n\n0 {{No cards}}\none {{One card}}\n* {{{$n} cards}}\n", {"n": "-1"}, "One card"],
+    ["en", ".input {$n :number}\n.match $n\n0 {{No cards}}\none {{One card}}\n* {{{$n} cards}}\n", {"n": "1.5"}, "1.5 cards"],
+    ["en", ".input {$n :number}\n.match $n\n0 {{No cards}}\none {{One card}}\n* {{{$n} cards}}\n", {"n": "101"}, "101 cards"],
+    ["en", ".input {$n :number}\n.match $n\n0 {{No cards}}\none {{One card}}\n* {{{$n} cards}}\n", {}, "{$n} cards"],
+    ["fr", ".input {$n :number}\n.match $n\none {{{$n} carte}}\nmany {{{$n} de cartes}}\n* {{{$n} cartes}}\n", {"n": "0"}, "0 carte"],
+    ["fr", ".input {$n :number}\n.match $n\none {{{$n} carte}}\nmany {{{$n} de cartes}}\n* {{{$n} cartes}}\n", {"n": "2"}, "2 cartes"],
+    ["fr", ".input {$n :number}\n.match $n\none {{{$n} carte}}\nmany {{{$n} de cartes}}\n* {{{$n} cartes}}\n", {"n": "3000000"}, "3000000 de cartes"],
+    ["fr", ".input {$n :number}\n.match $n\none {{{$n} carte}}\nmany {{{$n} de cartes}}\n* {{{$n} cartes}}\n", {"n": "1e+21"}, "1e+21 cartes"],
+    ["ru", ".input {$n :number}\n.match $n\none {{one}}\nfew {{few}}\nmany {{many}}\n* {{other}}\n", {"n": "21"}, "one"],
+    ["ru", ".input {$n :number}\n.match $n\none {{one}}\nfew {{few}}\nmany {{many}}\n* {{other}}\n", {"n": "1022"}, "few"],
+    ["ru", ".input {$n :number}\n.match $n\none {{one}}\nfew {{few}}\nmany {{many}}\n* {{other}}\n", {"n": "111"}, "many"],
+    ["ru", ".input {$n :number}\n.match $n\none {{one}}\nfew {{few}}\nmany {{many}}\n* {{other}}\n", {"n": "2.5"}, "other"],
+    ["ar", ".input {$n :number}\n.match $n\nzero {{zero}}\ntwo {{two}}\nfew {{few}}\nmany {{many}}\n* {{other}}\n", {"n": "103"}, "few"],
+    ["kw", ".input {$n :number}\n.match $n\none {{one}}\n* {{other}}\n", {"n": "1"}, "other"],
+    ["en", ".input {$g :string} .input {$n :number} .match $g $n\nf one {{elle}} f * {{elles}} * one {{il}} * * {{ils}}", {"g": "f", "n": "1"}, "elle"],
+    ["en", ".input {$g :string} .input {$n :number} .match $g $n\nf one {{elle}} f * {{elles}} * one {{il}} * * {{ils}}", {"g": "f", "n": "4"}, "elles"],
+    ["en", ".input {$g :string} .input {$n :number} .match $g $n\nf one {{elle}} f * {{elles}} * one {{il}} * * {{ils}}", {"g": "m", "n": "1"}, "il"],
+    ["en", ".input {$g :string} .input {$n :number} .match $g $n\n* one {{il}} f * {{elles}} * * {{ils}}", {"g": "f", "n": "1"}, "elles"],
+    ["en", ".input {$k :string} .match $k |a b| {{spaced}} |x\\|y| {{bar}} * {{\\{other\\}}}", {"k": "a b"}, "spaced"],
+    ["en", ".input {$k :string} .match $k |a b| {{spaced}} |x\\|y| {{bar}} * {{\\{other\\}}}", {"k": "x|y"}, "bar"],
+    ["en", ".input {$k :string} .match $k |a b| {{spaced}} |x\\|y| {{bar}} * {{\\{other\\}}}", {"k": "c"}, "{other}"],
+    ["en", ".input {$n :number} .match $n 1.0 {{exact}} one {{one}} * {{other}}", {"n": "1"}, "exact"]
+  ]
+}

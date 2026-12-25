@@ -1260,7 +1260,7 @@ says. Every roster function has a row and an example, and each example written
 | `searchParam(entry, name)` | String | `searchParam(top(push(nav, "/item/7?tab=notes")), "tab")` is `"notes"` |
 | `fragment(entry)` | String: what the entry's location had after `#`, fragment-encoded as the browser's `hash` is, `""` when none. It is no part of the screen: `/item/7#moves` is the visit to `/item/7`, and a `push`, `replace` or `go` that changes only the fragment changes it on that visit. Written as `path("item", id) + "#moves"`, or `href="#moves"` on a `link` to the screen shown. Once the route's content has arrived, each host scrolls to the element with that `id` in the entry's route, as a browser scrolls to a fragment (`top`, or no such element: the route's top) (LLP 1153 D5) | `fragment(top(push(nav, "/item/7#moves")))` is `"moves"` |
 | `sharedFiles(entry, name)` | `SharedFiles`: `{files: Picked[], dropped, pending}`, the files a received share carried, by the token in the entry's `name` parameter; `pending` counts those still being copied, and a token the host did not set this launch answers no files (LLP 1133.024 D3; [`share_target`](reference.md#shares-from-other-apps-share_target)) | `sharedFiles(top(nav), "files").files.length` is the count of shared files that have landed |
-| `t("key", name=value, …)` | Localized string; validates tables/placeholders | `t("greeting", name=user.name)` is the `greeting` string of the app's locale with `{name}` filled |
+| `t("key", name=value, …)` | Localized string; validates tables/placeholders, and that a variable a table selects on by plural category is a number (see [Strings tables](#strings-tables)) | `t("greeting", name=user.name)` is the `greeting` string of the app's locale with `{name}` filled |
 | `frame(id)` | `Geometry`, actions only; last layout where the viewer sees it, as `getBoundingClientRect`: in the viewport, every scroll offset and transform applied | `frame("card").height`, in an action, is the card's height as drawn |
 | `rangeFrame(id, start, end)` | `Geometry`, actions only; a textarea's UTF-16 range as `Range.getBoundingClientRect()` (on a `text markup="markdown"`, the union of the atom pills the range meets, [inline atoms](#inline-atoms-atom-atoms-atomfaces-atompress)): collapsed, the caret's rectangle; unavailable past the text, while composing, or with no host reader ([decorations](#plain-textarea-decorations), LLP 1114.007) | `rangeFrame("composer", caret, caret)`, in an action, is where a mention popover goes |
 | `measure("id")` | `Geometry`, actions only; literal id, the border box as if `height` were `auto`, other styles kept (padding, border, `min-height`, `max-height`, insets): 0 for a bare box whose children are all absolutely positioned (a navigation root); `frame` is the laid-out box | `measure("note").height`, in an action, is the note's natural height |
@@ -1384,6 +1384,45 @@ constructible. The actual sources are [`format.json`](../plan/tables/format.json
 [`runner/src/stdlib.rs`](../runner/src/stdlib.rs), and the compiler's type/lowering
 modules. A function available in JavaScript, CSS, Swift, or a data module does
 not automatically become a Contract function.
+
+### Strings tables
+
+A table is `strings/<locale>.json`, a flat object of MF2 messages, or
+`strings/<locale>.ftl` in [Fluent](https://projectfluent.org/fluent/guide/); one table
+per locale. The compiler reads a Fluent table into the same MF2 messages:
+
+- A message's value is its identifier's key, and each attribute is `message.attribute`
+  (`menu = Menu` with `.open = Open` gives `t("menu")` and `t("menu.open")`). Comments,
+  multiline text, string and number literals, and message and term references without
+  arguments are admitted. Functions (`NUMBER(…)`), term arguments and term attributes
+  are refused with their line.
+- A select (`{ $n -> [one] … *[other] … }`) whose keys are all plural categories
+  (`zero`, `one`, `two`, `few`, `many`, `other`) or numbers selects on a number; any
+  other selects on text, as a gender does (`{ $g -> [f] Vue *[m] Vu }`). A message's
+  selects, nested or in a row, become one MF2 `.match` with a column per select (at
+  most 256 variants).
+
+An MF2 message is a simple pattern (`Hello, {$name}`, `{name}` for short; `\{`, `\}`,
+`\|` and `\\` escape), or `.input` declarations, one per selector, `{$n :number}` or
+`{$s :string}`, then a quoted pattern `{{…}}` or a `.match` whose variants each give a key
+per selector (a name, a number, `|quoted|` or `*`) and a quoted pattern. One variant has
+every key `*`. A variant fits when each key does: `:string` by equal text, `:number` by an
+equal number literal or by the plural category of the table's locale; `*` always. Of the
+fitting variants, the one whose first selector's key is exact wins, then a category, then
+`*`, and the next selector breaks a tie. `.local`, other functions, options and markup are
+refused.
+
+Plural categories are CLDR's (ICU 78.1, CLDR 48, `contract/lower/cldr/plurals.json`),
+baked into the plan for the app's tables when a text selects on a number: an integer's
+category, `other` for a number with a fraction or past 2^53, and for Cornish (`kw`), whose
+categories turn on more digits than the data keeps. A placeholder prints as `toString`
+prints its value; pass `formatNumber(n, "decimal")` as another variable to group digits.
+
+A translation may lack a base key, never add one, and may read a variable the base does not
+(French agreeing with a gender): a `t` gives every variable some table of its key reads, a
+number for one a table selects on by category, text for one selected by text. A variable
+selects the same way in every table (`strings-selector`). A grant's purpose reads either
+format; a package's Apple plist keys read `strings/<base>.json` only.
 
 ### Formatting by locale
 

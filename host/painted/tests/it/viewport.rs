@@ -62,6 +62,7 @@ fn resolved_language_switches_native_paragraph_direction() {
             name,
             rtl,
             format,
+            plurals: format,
             texts: Default::default(),
         });
     }

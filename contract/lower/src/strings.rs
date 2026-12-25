@@ -109,6 +109,17 @@ impl Lowerer<'_> {
             _ => None,
         };
         let direction = icu_locale::LocaleDirectionality::new_extended();
+        // Plural data rides only in a plan some baked text selects on a number with.
+        let counts = names.iter().any(|locale| {
+            let table = &strings.tables[locale];
+            self.texts_used.iter().any(|key| {
+                table.get(key).is_some_and(|text| {
+                    exact_plan::strings::selectors(text)
+                        .iter()
+                        .any(|(_, kind)| *kind == exact_plan::strings::Selector::Number)
+                })
+            })
+        });
         for (i, locale) in names.iter().enumerate() {
             let table = &strings.tables[locale];
             let texts: Vec<(&str, &str)> = self
@@ -121,7 +132,13 @@ impl Lowerer<'_> {
                 .ok()
                 .is_some_and(|locale| direction.is_right_to_left(&locale.id));
             let format = records.as_ref().map_or("", |r| r[i].as_str());
-            self.b.locale(locale, rtl, format, &texts);
+            let plurals = if counts {
+                crate::formats::plurals(locale)
+            } else {
+                ""
+            };
+            self.b
+                .locale_with_plurals(locale, rtl, format, plurals, &texts);
         }
         self.b.set_locale(slot);
         if let Some(Some(format)) = self.format {

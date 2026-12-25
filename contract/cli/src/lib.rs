@@ -65,6 +65,7 @@ pub mod forma_levels;
 pub mod forma_params;
 /// `uses` (LLP 1121 stage 4, commit 6): where the app reads a token.
 pub mod forma_uses;
+mod ftl;
 pub mod snapshot;
 pub mod terminal;
 mod typescript;

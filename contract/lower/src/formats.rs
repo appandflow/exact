@@ -171,3 +171,51 @@ pub fn records<'a>(tables: impl IntoIterator<Item = &'a str>) -> Option<Vec<Stri
     let all: Vec<String> = tables.into_iter().map(record).collect();
     all.iter().any(|r| *r != en).then_some(all)
 }
+
+struct Plurals {
+    refused: Vec<String>,
+    tables: Vec<String>,
+    locales: BTreeMap<String, usize>,
+}
+
+fn plural_data() -> &'static Plurals {
+    static PLURALS: OnceLock<Plurals> = OnceLock::new();
+    PLURALS.get_or_init(|| {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../cldr/plurals.json"))
+            .expect("plurals.json parses");
+        let strings = |v: &serde_json::Value| -> Vec<String> {
+            serde_json::from_value(v.clone()).expect("plurals.json's lists")
+        };
+        Plurals {
+            refused: strings(&file["refused"]),
+            tables: strings(&file["tables"]),
+            locales: serde_json::from_value(file["locales"].clone())
+                .expect("plurals.json's locales"),
+        }
+    })
+}
+
+/// The plural data (plan/src/strings.rs `PLURALS_LEN`) a table named `tag`
+/// selects with: its locale's by RFC 4647 lookup, `en`'s when CLDR lists
+/// none of its prefixes, and none (every number `other`) for a locale
+/// `cldr/plurals.mjs` could not describe.
+pub fn plurals(tag: &str) -> &'static str {
+    let data = plural_data();
+    let mut tag = tag.split("-u-").next().unwrap_or(tag);
+    loop {
+        if data.refused.iter().any(|l| l.eq_ignore_ascii_case(tag)) {
+            return "";
+        }
+        if let Some((_, &i)) = data
+            .locales
+            .iter()
+            .find(|(l, _)| l.eq_ignore_ascii_case(tag))
+        {
+            return &data.tables[i];
+        }
+        match tag.rfind('-') {
+            Some(at) => tag = &tag[..at],
+            None => return &data.tables[data.locales["en"]],
+        }
+    }
+}

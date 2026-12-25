@@ -32,6 +32,7 @@ mod listen;
 mod live_tick;
 mod live_timers;
 mod long_list;
+mod messages;
 mod native_field_resize;
 mod native_timers;
 mod now_screen;

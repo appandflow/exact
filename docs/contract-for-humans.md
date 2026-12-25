@@ -1727,11 +1727,15 @@ CSS's current `display-mode`: the browser's media query on the web,
 other native hosts. `navigationType` is how the browser loaded the page
 (`navigate`, `reload` or `back_forward`), and empty in a native app. Available fields are documented beside their source validation (LLP 1039); start with [the viewport corpus](../contract/corpus/viewport.contract).
 
-Localized strings live in the app's `strings/<locale>.json` files. Author calls
-such as `t("greeting", name=person.name)`, with `{name}` in the table value. The
-key must be a literal; keys and placeholder names are checked at compilation. The
-base table is `en` unless `app.json` sets `strings.base`, and a translation may
-omit keys but not add them. The locale comes from the host; lookup falls back from
+Localized strings live in the app's `strings/<locale>.json` files, or
+`strings/<locale>.ftl` in Fluent. Author calls such as
+`t("greeting", name=person.name)`, with `{name}` in the table value. The key must be
+a literal; keys and placeholder names are checked at compilation. A table may select
+a variant by a number's plural category or by a text, as Fluent's
+`{ $n -> [one] One card *[other] { $n } cards }`
+([strings tables](contract-grammar.md#strings-tables)). The base table is `en`
+unless `app.json` sets `strings.base`, and a translation may omit keys but not add
+them. The locale comes from the host; lookup falls back from
 the exact tag to shorter tags, then to the base. An app's own language setting
 calls `setLocale("de")` in its action, and `setLocale("")` for "System": the
 choice stands over the host's locale, is kept across launches, and applies before

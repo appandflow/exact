@@ -1042,7 +1042,9 @@ every other slot and left out of the observation, as the runner's is). The
 embedding writes `t("key", name=value)` as the compiler lowers it: the
 locale slot, the key, then each name and its value through `toString`;
 `Plan::localized` falls back to the base table and `strings::fill` fills
-`{$name}`/`{name}` and the `\{`, `\}`, `\\` escapes. The host's `place`
+`{$name}`/`{name}` and the `\{`, `\}`, `\\` escapes. A message with `.input`
+and `.match` (a plural or text select) is outside the semantics: `fill` here
+models simple messages only. The host's `place`
 event (a viewer locale other than the base) is not delivered by the
 harness, so only the base table is read there.
 

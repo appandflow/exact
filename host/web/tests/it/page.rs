@@ -538,6 +538,7 @@ fn resolved_language_is_published_at_boot_and_after_switching() {
             name,
             rtl,
             format,
+            plurals: format,
             texts: Default::default(),
         });
     }
@@ -576,6 +577,7 @@ fn the_launch_place_and_date_are_the_first_batchs() {
             name,
             rtl,
             format,
+            plurals: format,
             texts: Default::default(),
         });
     }
@@ -638,6 +640,7 @@ component App
             name,
             rtl: language == "ar",
             format,
+            plurals: format,
             texts: Default::default(),
         });
     }

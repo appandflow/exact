@@ -1111,7 +1111,7 @@
     },
     {
       "name": "locales",
-      "_comment": "@ref LLP 1060 D3: one strings table per locale (BCP 47 name). Row 0 is the base; the rest are in name order. rtl is the CLDR script direction, compiled once. Table names remain for data-only strings. Only the keys the app's `t` calls name. @ref LLP 1054.000.003 D6 (amended 2026-11-12): format is the number and date data the formatters read for this table's locale (contract/lower/src/formats.rs has its fields), empty in every row when no table's locale formats otherwise than en-US.",
+      "_comment": "@ref LLP 1060 D3: one strings table per locale (BCP 47 name). Row 0 is the base; the rest are in name order. rtl is the CLDR script direction, compiled once. Table names remain for data-only strings. Only the keys the app's `t` calls name. @ref LLP 1054.000.003 D6 (amended 2026-11-12): format is the number and date data the formatters read for this table's locale (contract/lower/src/formats.rs has its fields), empty in every row when no table's locale formats otherwise than en-US. plurals is the CLDR plural category letters a `:number` selector reads (plan/src/strings.rs `PLURALS_LEN`), empty in every row when no text selects on a number.",
       "fields": [
         {
           "name": "name",
@@ -1123,6 +1123,10 @@
         },
         {
           "name": "format",
+          "codec": "str"
+        },
+        {
+          "name": "plurals",
           "codec": "str"
         },
         {

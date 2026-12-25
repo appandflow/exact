@@ -313,12 +313,7 @@ fn every_table_refusal_is_reported_in_one_run() {
     ids.sort();
     assert_eq!(
         ids,
-        [
-            "strings-locale",
-            "strings-placeholder",
-            "strings-table",
-            "strings-unknown-key"
-        ]
+        ["strings-locale", "strings-table", "strings-unknown-key"]
     );
     let app = AppDir::new(
         "component App\n  view\n    text \"x\"\n",
@@ -403,15 +398,15 @@ fn mf2_constructs_are_refused_by_name_even_without_t() {
     for (message, construct) in [
         (".match $n\none {{One}}\n* {{Many}}", ".match"),
         (
-            ".input {$n :number}\n.match $n\none {{One}}\n* {{Many}}",
-            ".input",
+            ".input {$n :integer}\n.match $n\none {{One}}\n* {{Many}}",
+            ":integer",
         ),
         (".local $x = {$n}\n{{Hi}}", ".local"),
         ("{$n :number}", ":number"),
         ("{#bold}Hi{/bold}", "markup"),
         ("{n, plural, one {One} other {Many}}", "plural"),
         ("{$n @foo}", "attributes"),
-        ("{{Hello}}", "quoted pattern"),
+        ("Hello {{x}}", "quoted pattern"),
         ("{||}", "literal"),
         ("bad }", "brace"),
         (r"bad \q", "escape"),
@@ -627,7 +622,7 @@ fn the_source_graph_lists_the_strings_tables() {
         "component App\n  view\n    text t(\"greeting\")\n",
         &[
             ("strings/en.json", r#"{ "greeting": "Hello" }"#),
-            ("strings/fr.json", r#"{ "greeting": "Bonjour" }"#),
+            ("strings/fr.ftl", "greeting = Bonjour\n"),
         ],
     );
     let graph = contract::source_graph(&app.0.join("app.contract"));
@@ -637,7 +632,7 @@ fn the_source_graph_lists_the_strings_tables() {
             .iter()
             .any(|s| s.path.ends_with(format!("strings/{file}")))
     };
-    assert!(named("en.json") && named("fr.json"), "{:?}", graph.sources);
+    assert!(named("en.json") && named("fr.ftl"), "{:?}", graph.sources);
 }
 
 /// The issue's settings row: System, English, Deutsch, the choice kept as
@@ -929,4 +924,116 @@ fn a_table_named_with_an_extension_formats_as_itself() {
         .unwrap();
     assert_eq!(text(&r, "shown"), "1.234,5 21.09.2026 02:13 PM");
     assert_eq!(r.slot("#format"), Some(&Value::str("de-u-ca-gregory h12")));
+}
+
+const COUNTS: &str = "component App\n  state n = 1\n  state g = \"f\"\n  action add\n    n = n + 1\n  action male\n    g = \"m\"\n  view\n    column\n      text t(\"cards\", n=n) testId=\"cards\"\n      text t(\"seen\", n=n, g=g) testId=\"seen\"\n      text t(\"menu.open\") testId=\"open\"\n";
+
+const EN_FTL: &str = "# Counts\ncards = { $n ->\n    [0] No cards\n    [one] One card\n   *[other] { $n } cards\n}\nseen = Seen { $n ->\n    [one] once\n   *[other] { $n } times\n}\nmenu = Menu\n    .open = Open\n";
+
+const FR_FTL: &str = "cards = { $n ->\n    [one] { $n } carte\n   *[other] { $n } cartes\n}\nseen = { $g ->\n    [f] Vue\n   *[m] Vu\n} { $n ->\n    [one] une fois\n   *[other] { $n } fois\n}\nmenu =\n    .open = Ouvrir\n";
+
+#[test]
+fn fluent_tables_select_by_plural_category_and_by_text() {
+    let app = AppDir::new(
+        COUNTS,
+        &[("strings/en.ftl", EN_FTL), ("strings/fr.ftl", FR_FTL)],
+    );
+    let plan = app.compile().unwrap();
+    let plurals: Vec<&str> = plan.locales.iter().map(|l| plan.str(l.plurals)).collect();
+    assert_eq!(plurals[0].len(), exact_plan::strings::PLURALS_LEN);
+    assert_eq!(&plurals[0][..3], "xox", "en: 0 other, 1 one, 2 other");
+    assert_eq!(&plurals[1][..3], "oox", "fr: 0 and 1 one");
+    let mut r = boot(plan);
+    assert_eq!(text(&r, "cards"), "One card");
+    assert_eq!(text(&r, "seen"), "Seen once");
+    assert_eq!(text(&r, "open"), "Open");
+    r.act("add", vec![]).unwrap();
+    assert_eq!(text(&r, "cards"), "2 cards");
+    assert_eq!(text(&r, "seen"), "Seen 2 times");
+    r.set_place("fr-CA", "America/Toronto", None).unwrap();
+    assert_eq!(text(&r, "cards"), "2 cartes");
+    assert_eq!(text(&r, "seen"), "Vue 2 fois");
+    assert_eq!(text(&r, "open"), "Ouvrir");
+    r.act("male", vec![]).unwrap();
+    assert_eq!(text(&r, "seen"), "Vu 2 fois");
+}
+
+#[test]
+fn a_table_without_selects_bakes_no_plural_data() {
+    let app = AppDir::new(APP, &tables());
+    let plan = app.compile().unwrap();
+    assert!(plan.locales.iter().all(|l| plan.str(l.plurals).is_empty()));
+}
+
+#[test]
+fn a_variable_a_table_selects_on_is_checked_at_every_call() {
+    let tables = [("strings/en.ftl", EN_FTL), ("strings/fr.ftl", FR_FTL)];
+    for (line, id, says) in [
+        (
+            "text t(\"seen\", n=1)",
+            "type-strings-placeholder",
+            "strings/fr.ftl",
+        ),
+        (
+            "text t(\"cards\", n=\"1\")",
+            "type-strings-argument",
+            "a number",
+        ),
+        (
+            "text t(\"seen\", n=1, g=2)",
+            "type-strings-argument",
+            "by its text",
+        ),
+        (
+            "text t(\"menu.close\")",
+            "type-strings-unknown-key",
+            "strings/en.ftl",
+        ),
+    ] {
+        let app = AppDir::new(&format!("component App\n  view\n    {line}\n"), &tables);
+        let errors = app.compile().expect_err(line);
+        assert_eq!(errors[0].id, id, "{line}");
+        assert!(
+            errors[0].message.contains(says),
+            "{line}: {}",
+            errors[0].message
+        );
+    }
+}
+
+#[test]
+fn fluent_refusals_name_their_line_and_a_selector_selects_one_way() {
+    let app = AppDir::new(
+        "component App\n  view\n    text \"x\"\n",
+        &[
+            ("strings/en.ftl", "ok = Fine\nbad = { NUMBER($n) }\n"),
+            ("strings/fr.json", "{}"),
+            ("strings/fr.ftl", "ok = Bien\n"),
+        ],
+    );
+    let errors = app.compile().unwrap_err();
+    let mut ids: Vec<&str> = errors.iter().map(|e| e.id.as_str()).collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        ["strings-base-missing", "strings-locale", "strings-table"],
+        "{errors:?}"
+    );
+    let table = errors.iter().find(|e| e.id == "strings-table").unwrap();
+    assert!(
+        table.message.contains("line 2: Fluent functions"),
+        "{}",
+        table.message
+    );
+    let app = AppDir::new(
+        "component App\n  view\n    text \"x\"\n",
+        &[
+            ("strings/en.ftl", EN_FTL),
+            (
+                "strings/fr.ftl",
+                "cards = { $n ->\n    [une] x\n   *[autre] y\n}\n",
+            ),
+        ],
+    );
+    assert_eq!(app.refusals(), ["strings-selector"]);
 }

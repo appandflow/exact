@@ -11,12 +11,22 @@ pub struct Strings {
     pub base: String,
     /// Locale → key → text, the base's table included.
     pub tables: BTreeMap<String, BTreeMap<String, String>>,
+    /// Locale → its table's file name in `strings/` (`en.json`, `fr.ftl`).
+    pub files: BTreeMap<String, String>,
 }
 
 impl Strings {
     /// The base locale's table.
     pub fn base_table(&self) -> &BTreeMap<String, String> {
         &self.tables[&self.base]
+    }
+
+    /// `strings/` and the file name of `locale`'s table.
+    pub fn file(&self, locale: &str) -> String {
+        match self.files.get(locale) {
+            Some(name) => format!("strings/{name}"),
+            None => format!("strings/{locale}.json"),
+        }
     }
 }
 
@@ -114,36 +124,82 @@ pub(crate) fn check_call(
     let Some(strings) = &shapes.strings else {
         return err(
             "type-strings-missing",
-            "`t` reads the app's strings tables, `strings/<locale>.json` beside `app.contract`; there are none",
+            "`t` reads the app's strings tables, `strings/<locale>.json` or `.ftl` beside `app.contract`; there are none",
             span,
         );
     };
-    let base = &strings.base;
-    let Some(text) = strings.base_table().get(key) else {
+    let base_file = strings.file(&strings.base);
+    if !strings.base_table().contains_key(key) {
         let hint =
             contract_syntax::suggestion(key, strings.base_table().keys().map(String::as_str))
                 .map(|guess| format!("; did you mean \"{guess}\"?"))
                 .unwrap_or_default();
         return err(
             "type-strings-unknown-key",
-            format!("strings/{base}.json has no key \"{key}\"{hint}"),
+            format!("{base_file} has no key \"{key}\"{hint}"),
             *key_span,
         );
-    };
-    let wanted: Vec<&str> = exact_plan::strings::placeholders(text).collect();
-    if let Some(missing) = wanted.iter().find(|name| !given.contains_key(*name)) {
+    }
+    // Every variable some table's text reads, with the table that reads it
+    // (the base first) and how a selector compares it.
+    let mut wanted: Vec<(&str, String, Option<exact_plan::strings::Selector>)> = Vec::new();
+    let order =
+        std::iter::once(&strings.base).chain(strings.tables.keys().filter(|l| **l != strings.base));
+    for locale in order {
+        let Some(text) = strings.tables[locale].get(key) else {
+            continue;
+        };
+        let selectors = exact_plan::strings::selectors(text);
+        for name in exact_plan::strings::placeholders(text) {
+            let kind = selectors.iter().find(|(n, _)| *n == name).map(|(_, k)| *k);
+            match wanted.iter_mut().find(|(n, ..)| *n == name) {
+                Some((_, _, have)) => *have = have.or(kind),
+                None => wanted.push((name, strings.file(locale), kind)),
+            }
+        }
+    }
+    if let Some((missing, file, _)) = wanted.iter().find(|(name, ..)| !given.contains_key(*name)) {
         return err(
             "type-strings-placeholder",
-            format!("\"{key}\" has `{{{missing}}}` in strings/{base}.json: give it, `{missing}=…`"),
+            format!("\"{key}\" has `{{{missing}}}` in {file}: give it, `{missing}=…`"),
             span,
         );
     }
-    if let Some((unused, at)) = given.iter().find(|(name, _)| !wanted.contains(name)) {
+    if let Some((unused, at)) = given
+        .iter()
+        .find(|(name, _)| !wanted.iter().any(|(n, ..)| n == *name))
+    {
         return err(
             "type-strings-argument",
-            format!("\"{key}\" has no `{{{unused}}}` in strings/{base}.json"),
+            format!("\"{key}\" has no `{{{unused}}}` in any table"),
             *at,
         );
+    }
+    for arg in &args[1..] {
+        let Expr::NamedArg(name, value, _) = arg else {
+            continue;
+        };
+        let Some((_, file, Some(kind))) = wanted.iter().find(|(n, ..)| n == name) else {
+            continue;
+        };
+        let t = infer(value, scope, shapes)?;
+        match kind {
+            exact_plan::strings::Selector::Number if !matches!(t, Ty::Number) => {
+                return err(
+                    "type-strings-argument",
+                    format!("\"{key}\" selects on `{name}` by its plural category in {file}, so it is a number, not `{t}`"),
+                    value.span(),
+                );
+            }
+            exact_plan::strings::Selector::String if matches!(t, Ty::Number) => {
+                return err(
+                    "type-strings-argument",
+                    format!("\"{key}\" selects on `{name}` by its text in {file}, so it is a string or bool, not a number"),
+                    value.span(),
+                );
+            }
+            _ => {}
+        }
     }
     Ok(Ty::String)
 }

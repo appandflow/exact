@@ -19,6 +19,7 @@ fn resolved_language_is_published_at_boot_and_after_switching() {
             name,
             rtl,
             format,
+            plurals: format,
             texts: Default::default(),
         });
     }

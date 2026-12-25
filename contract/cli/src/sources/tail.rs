@@ -192,13 +192,13 @@ impl GraphBase {
             origin: Origin::App,
         }));
         // The strings tables, which every compile reads (LLP 1060 D3: the plan is
-        // a function of `strings/*.json` too).
+        // a function of `strings/*.json` and `strings/*.ftl` too).
         let strings = self.app_root.join("strings");
         let mut tables: Vec<PathBuf> = std::fs::read_dir(&strings)
             .map(|entries| {
                 entries
                     .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| p.extension().is_some_and(|e| e == "json"))
+                    .filter(|p| p.extension().is_some_and(|e| e == "json" || e == "ftl"))
                     .collect()
             })
             .unwrap_or_default();

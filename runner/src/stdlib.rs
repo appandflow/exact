@@ -32,11 +32,11 @@ pub fn call(
     if f == Stdlib::T {
         // The compiler proved the key and placeholder names. Check the
         // expanded byte length before allocating the translated string.
-        let text = args
+        let (text, plurals) = args
             .first()
             .and_then(Value::as_str)
             .zip(args.get(1).and_then(Value::as_str))
-            .and_then(|(locale, key)| plan.localized(locale, key))
+            .and_then(|(locale, key)| plan.localized_message(locale, key))
             .ok_or(CallError::TypeMismatch)?;
         let Some(Value::List(pairs)) = args.get(2) else {
             return Err(CallError::TypeMismatch);
@@ -51,6 +51,7 @@ pub fn call(
                     .find(|pair| pair[0].as_str() == Some(name))
                     .and_then(|pair| pair[1].as_str())
             },
+            plurals,
             crate::vm::MAX_STRING,
         )
         .map(|s| Value::str(&s))

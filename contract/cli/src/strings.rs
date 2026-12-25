@@ -1,8 +1,9 @@
 //! The app's strings tables (LLP 1060 D1): `strings/<locale>.json` beside
-//! `app.contract`, each a flat `{ "key": "text with {name}" }`, the base
-//! named by `app.json`'s `strings.base` (`en` when it names none). Every
-//! table is checked on every compile, whether or not a `t` reads it: the
-//! app's TypeScript imports the same files.
+//! `app.contract`, each a flat `{ "key": "text with {name}" }`, or
+//! `strings/<locale>.ftl` in Fluent (`crate::ftl`), the base named by
+//! `app.json`'s `strings.base` (`en` when it names none). Every table is
+//! checked on every compile, whether or not a `t` reads it: the app's
+//! TypeScript imports the same files.
 
 use super::{CompileError, Manifest};
 use contract_syntax::Span;
@@ -88,11 +89,12 @@ pub(super) fn load(
     };
     let mut paths: Vec<_> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .filter(|p| p.extension().is_some_and(|e| e == "json" || e == "ftl"))
         .collect();
     paths.sort();
     let mut errors = Vec::new();
     let mut tables = BTreeMap::new();
+    let mut files = BTreeMap::new();
     for path in &paths {
         let locale = path.file_stem().unwrap_or_default().to_string_lossy();
         if !is_locale(&locale) {
@@ -114,7 +116,14 @@ pub(super) fn load(
             ));
             continue;
         }
-        match read_table(path) {
+        let table = if path.extension().is_some_and(|e| e == "ftl") {
+            std::fs::read_to_string(path)
+                .map_err(|e| vec![e.to_string()])
+                .and_then(|source| crate::ftl::read(&source))
+        } else {
+            read_table(path).map_err(|e| vec![e])
+        };
+        match table {
             Ok(table) => {
                 for (key, text) in &table {
                     if let Err(message) = exact_plan::strings::validate_message(text) {
@@ -125,9 +134,15 @@ pub(super) fn load(
                         ));
                     }
                 }
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                files.insert(locale.to_string(), name.into_owned());
                 tables.insert(locale.into_owned(), table);
             }
-            Err(message) => errors.push(refusal("strings-table", path, message)),
+            Err(messages) => errors.extend(
+                messages
+                    .into_iter()
+                    .map(|message| refusal("strings-table", path, message)),
+            ),
         }
     }
     let Some((base, base_table)) = tables
@@ -142,26 +157,40 @@ pub(super) fn load(
         return Err(errors);
     };
     let base = base.clone();
-    // A translation may lag the base, never lead it: a key or placeholder
-    // the base lacks is a typo or a leftover no `t` could ever show.
+    // A translation may lag the base, never lead it: a key the base lacks is
+    // a typo or a leftover no `t` could ever show. A translation may read a
+    // variable the base does not (a French agreement on a gender), which
+    // every `t` of the key then gives; a variable selects as a number in
+    // every table or as text in every table.
     for (locale, table) in tables.iter().filter(|(l, _)| **l != base) {
-        let path = dir.join(format!("{locale}.json"));
+        let path = dir.join(&files[locale]);
         for (key, text) in table {
             let Some(base_text) = base_table.get(key) else {
                 errors.push(refusal(
                     "strings-unknown-key",
                     &path,
-                    format!("\"{key}\" is not in {base}.json"),
+                    format!("\"{key}\" is not in {}", files[&base]),
                 ));
                 continue;
             };
-            let known: Vec<&str> = exact_plan::strings::placeholders(base_text).collect();
-            for name in exact_plan::strings::placeholders(text).filter(|n| !known.contains(n)) {
-                errors.push(refusal(
-                    "strings-placeholder",
-                    &path,
-                    format!("\"{key}\" has `{{{name}}}`, which its {base}.json text does not"),
-                ));
+            let known = exact_plan::strings::selectors(base_text);
+            for (name, kind) in exact_plan::strings::selectors(text) {
+                if known.iter().any(|(n, k)| *n == name && *k != kind) {
+                    errors.push(refusal(
+                        "strings-selector",
+                        &path,
+                        format!(
+                            "\"{key}\" selects on `${name}` as {}, and {} as {}",
+                            selector_kind(kind),
+                            files[&base],
+                            selector_kind(if kind == exact_plan::strings::Selector::Number {
+                                exact_plan::strings::Selector::String
+                            } else {
+                                exact_plan::strings::Selector::Number
+                            })
+                        ),
+                    ));
+                }
             }
         }
     }
@@ -169,7 +198,18 @@ pub(super) fn load(
         errors.truncate(super::MAX_DIAGNOSTICS);
         return Err(errors);
     }
-    Ok(Some(Arc::new(Strings { base, tables })))
+    Ok(Some(Arc::new(Strings {
+        base,
+        tables,
+        files,
+    })))
+}
+
+fn selector_kind(kind: exact_plan::strings::Selector) -> &'static str {
+    match kind {
+        exact_plan::strings::Selector::Number => "a number",
+        exact_plan::strings::Selector::String => "text",
+    }
 }
 
 fn read_table(path: &Path) -> Result<BTreeMap<String, String>, String> {

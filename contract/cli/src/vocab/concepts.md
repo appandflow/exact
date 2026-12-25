@@ -127,8 +127,21 @@ component App
       text `${spots} ${spots == 1 ? "spot" : "spots"} left` testId="spots"
 ```
 
-Contract has no `Intl.PluralRules`: a language with more forms gets its strings from the
-data module.
+An app with strings tables says it in the table instead, where each language picks its own
+forms: a Fluent table (`strings/en.ftl`) selects on the number, and the text's language's
+CLDR plural rules choose the variant.
+
+```ftl
+cards = { $n ->
+    [0] No cards
+    [one] One card
+   *[other] { $n } cards
+}
+```
+
+`t("cards", n=due)` reads it; `n` is then a number. A JSON table writes the same as MF2,
+`".input {$n :number} .match $n 0 {{No cards}} one {{One card}} * {{{$n} cards}}"`. Plural
+categories are an integer's: a number with a fraction selects `other` (or its exact key).
 
 ## choice: one value from two to five (a preset, units, a period)
 names: segment, segments, radiogroup, radio, segmented, segmented-control, segmentedcontrol, UISegmentedControl, checklist, multi-select, multiselect
@@ -1808,7 +1821,7 @@ so an app only in Urdu says:
 { "strings": { "base": "ur" } }
 ```
 
-`strings/ur.json` then holds every key a `t("key")` reads, as `{"title": "سلام"}`. Without
+`strings/ur.json` (or `strings/ur.ftl`, in Fluent) then holds every key a `t("key")` reads, as `{"title": "سلام"}`. Without
 that line, a build with no `strings/en.json` is refused (`strings-base-missing`). On the web the
 agent's `state` shows the page's as `language {"lang":"ur","dir":"rtl"}`.
 

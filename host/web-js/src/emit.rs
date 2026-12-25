@@ -328,11 +328,17 @@ pub fn emit(plan: &Plan, site_attrs: bool, dev_reload: bool) -> Result<Output, S
                         )
                     })
                     .collect();
+                let plurals = plan.str(row.plurals);
                 format!(
-                    "[{},{},{{{}}}]",
+                    "[{},{},{{{}}}{}]",
                     serde_json::to_string(plan.str(row.name)).unwrap(),
                     row.rtl as u8,
-                    texts.join(",")
+                    texts.join(","),
+                    if plurals.is_empty() {
+                        String::new()
+                    } else {
+                        format!(",{}", serde_json::to_string(plurals).unwrap())
+                    }
                 )
             })
             .collect();
